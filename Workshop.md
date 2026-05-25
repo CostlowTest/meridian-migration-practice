@@ -44,7 +44,7 @@ To make sure we have all the OpenRewrite recipes we will need for this workshop,
 mod config recipes delete
 
 # Install the necessary recipes for this workshop from the public Maven repository
-mod config recipes jar install io.moderne.recipe:rewrite-spring:0.19.0 org.openrewrite.recipe:rewrite-migrate-java:3.24.0 org.openrewrite.recipe:rewrite-java-dependencies:1.48.0 org.openrewrite:rewrite-java:8.69.0 org.openrewrite:rewrite-maven:8.69.0 io.moderne.recipe:rewrite-devcenter:1.13.1 org.openrewrite.recipe:rewrite-spring:6.21.0 org.openrewrite.recipe:rewrite-testing-frameworks:3.24.0
+mod config recipes jar install io.moderne.recipe:rewrite-spring org.openrewrite.recipe:rewrite-migrate-java org.openrewrite.recipe:rewrite-java-dependencies org.openrewrite:rewrite-java org.openrewrite:rewrite-maven io.moderne.recipe:rewrite-devcenter org.openrewrite.recipe:rewrite-spring org.openrewrite.recipe:rewrite-testing-frameworks org.openrewrite.recipe:rewrite-apache org.openrewrite.recipe:rewrite-openapi org.openrewrite.recipe:rewrite-hibernate org.openrewrite.recipe:rewrite-micrometer org.openrewrite.recipe:rewrite-jackson
 ```
 
 ## Step 0: Run the full migration
@@ -480,24 +480,6 @@ cd $PROJECTS
 cat <<EOF > CustomUpgradeSpringBoot_4_0.yml
 ---
 type: specs.openrewrite.org/v1beta/recipe
-name: org.openrewrite.recipe.custom.MigrateJackson2JsonMessageConverter
-displayName: Migrate Jackson2JsonMessageConverter to JacksonJsonMessageConverter
-description: "Migrates from Jackson2JsonMessageConverter (Jackson 2) to JacksonJsonMessageConverter (Jackson 3) for Spring Boot 4.x"
-recipeList:
-  - org.openrewrite.java.ChangeType:
-      oldFullyQualifiedTypeName: org.springframework.amqp.support.converter.Jackson2JsonMessageConverter
-      newFullyQualifiedTypeName: org.springframework.amqp.support.converter.JacksonJsonMessageConverter
----
-type: specs.openrewrite.org/v1beta/recipe
-name: org.openrewrite.recipe.custom.UpgradeSpringCloud_2025_1
-displayName: Upgrade to Spring Cloud 2025.1
-description: Upgrade Spring Cloud from 2025.0.x to 2025.1.x for Spring Boot 4 compatibility
-recipeList:
-  - org.openrewrite.maven.ChangePropertyValue:
-      key: spring-cloud.version
-      newValue: "2025.1.0"
----
-type: specs.openrewrite.org/v1beta/recipe
 name: org.openrewrite.recipe.querydsl.CustomUpgradeSpringBoot_4_0
 displayName: CustomUpgradeSpringBoot_4_0
 description: ""
@@ -506,9 +488,13 @@ recipeList:
       groupId: com.example.ecom
       artifactId: "*"
       newVersion: 1.x
-  - org.openrewrite.recipe.custom.MigrateJackson2JsonMessageConverter
-  - org.openrewrite.recipe.custom.UpgradeSpringCloud_2025_1
-  - io.moderne.java.spring.boot4.UpgradeSpringBoot_4_0
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.springframework.amqp.support.converter.Jackson2JsonMessageConverter
+      newFullyQualifiedTypeName: org.springframework.amqp.support.converter.JacksonJsonMessageConverter
+  - org.openrewrite.maven.ChangePropertyValue:
+      key: spring-cloud.version
+      newValue: "2025.1.0"
+  - org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0
   - org.openrewrite.recipe.querydsl.UpgradeToQueryDsl5
 
 EOF
