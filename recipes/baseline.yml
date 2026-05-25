@@ -1,0 +1,19 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.mboegers.SbBaseline
+displayName: SBBaseline
+description: "Baseline for Java 8, Spring Boot 2.7 Maven projects."
+recipeList:
+  - org.openrewrite.maven.BestPractices
+  - org.openrewrite.java.migrate.UpgradeToJava8
+  - org.openrewrite.java.spring.boot2.UpgradeSpringBoot_2_7
+  # Query DSL brings in an old version, exclude is enoght as it API compatible
+  - org.openrewrite.maven.ExcludeDependency:
+      groupId: org.hibernate.javax.persistence
+      artifactId: hibernate-jpa-2.0-api
+      scope: compile
+  # Missing migration from spring boot 2.7
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: org.springframework.cloud
+      oldArtifactId: spring-cloud-starter-zipkin
+      newArtifactId: spring-cloud-sleuth-zipkin
