@@ -488,12 +488,6 @@ recipeList:
       groupId: com.example.ecom
       artifactId: "*"
       newVersion: 1.x
-  - org.openrewrite.java.ChangeType:
-      oldFullyQualifiedTypeName: org.springframework.amqp.support.converter.Jackson2JsonMessageConverter
-      newFullyQualifiedTypeName: org.springframework.amqp.support.converter.JacksonJsonMessageConverter
-  - org.openrewrite.maven.ChangePropertyValue:
-      key: spring-cloud.version
-      newValue: "2025.1.0"
   - org.openrewrite.java.spring.boot4.UpgradeSpringBoot_4_0
   - org.openrewrite.recipe.querydsl.UpgradeToQueryDsl5
 
