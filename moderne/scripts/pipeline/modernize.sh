@@ -36,6 +36,9 @@ ensure_maven_settings() {
   echo "wrote ~/.m2/settings.xml (server github)"
 }
 ensure_maven_settings
+# The official maven Docker image sets MAVEN_CONFIG=/root/.m2. The repos' mvnw passes
+# $MAVEN_CONFIG to Maven as command-line arguments, so Maven sees "/root/.m2" as a phase.
+unset MAVEN_CONFIG MAVEN_ARGS
 
 build_or_explain() {  # $1 = log name
   mod build "$WS" > "$OUT/$1" 2>&1 || true
