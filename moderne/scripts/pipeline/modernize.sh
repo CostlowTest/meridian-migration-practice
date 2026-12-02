@@ -12,16 +12,21 @@
 #   GITHUB_TOKEN   token with repo + read:packages (push and Maven resolve)
 #   GITHUB_ACTOR   GitHub user for Maven auth (default erikcostlow)
 #   MODERNE_TOKEN  optional; if set, `mod config moderne edit --token` is run
-#   WORK           work dir (default /harness/meridian), OUT (default $WORK/out)
+#   WORK           work dir, outside any git repo (default /meridian; add it to the stage sharedPaths), OUT (default $WORK/out)
 #   TOOLS          dir with recipes/ and scripts/ (default: the repo this script lives in)
 set -euo pipefail
 cmd="${1:?subcommand}"
 here="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="${TOOLS:-$(cd "$here/../.." && pwd)}"
-WORK="${WORK:-/harness/meridian}"; OUT="${OUT:-$WORK/out}"; WS="$WORK/ws"
+WORK="${WORK:-/meridian}"; OUT="${OUT:-$WORK/out}"; WS="$WORK/ws"
 REPOS="${REPOS:-common kyc-service}"
 OWNER=CostlowTest
 mkdir -p "$WORK" "$OUT" "$WS"
+# mod treats an enclosing git repo as a repository to build. In Harness the codebase is cloned
+# into /harness, so WORK must be outside it (e.g. /meridian, listed in the stage's sharedPaths).
+if outer=$(cd "$WORK" && git rev-parse --show-toplevel 2>/dev/null); then
+  echo "WORK=$WORK is inside the git repo $outer; set WORK outside it (e.g. /meridian + sharedPaths)"; exit 1
+fi
 t0=$(date +%s); trap 'echo "[$cmd] $(( $(date +%s) - t0 )) s"' EXIT
 
 # Each Harness Run step may start with a fresh home, so every step ensures Maven can
@@ -46,8 +51,9 @@ build_or_explain() {  # $1 = log name
     echo "LST build failed:"
     grep -B3 "Failed to build" "$OUT/$1" | grep "▶" || true
     for f in $(grep -oE 'file://[^ ]*build\.log' "$OUT/$1" | sed 's#file://##' | sort -u); do
-      echo "--- $f"; grep -E '^\[ERROR\]' "$f" | head -8
+      echo "--- $f"; grep -E 'ERROR|Exception|rror:' "$f" | head -8; tail -15 "$f"
     done
+    echo "--- $OUT/$1 (tail)"; tail -30 "$OUT/$1"
     exit 1
   fi
 }
