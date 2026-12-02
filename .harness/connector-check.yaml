@@ -1,0 +1,20 @@
+pipeline:
+  name: connector-check
+  identifier: connector_check
+  orgIdentifier: default
+  projectIdentifier: meridian_payments
+  tags: {}
+  stages:
+    - stage:
+        name: noop
+        identifier: noop
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: Wait
+                  name: wait
+                  identifier: wait
+                  spec:
+                    duration: 10s
