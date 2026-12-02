@@ -1,0 +1,34 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.meridian.OnboardToGitHubPackages
+displayName: Point Maven builds at Meridian GitHub Packages
+description: >-
+  Replaces Moderne's internal Artifactory (artifactory.moderne.ninja) in <repositories> and
+  <distributionManagement> with the Meridian Payments Harness Artifact Registry, so the shared
+  libraries are resolved from and published to Harness.
+recipeList:
+  - org.openrewrite.maven.RemoveRepository:
+      id: moderne-cache-3-snapshots
+      url: https://artifactory.moderne.ninja/artifactory/moderne-cache-3
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: //repositories/repository/id
+      oldValue: moderne-cache-3
+      newValue: github
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: //distributionManagement/repository/id
+      oldValue: moderne-demo
+      newValue: github
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: //distributionManagement/snapshotRepository/id
+      oldValue: moderne-demo-snapshots
+      newValue: github
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: //distributionManagement/*/name
+      oldValue: "Moderne Artifactory.*"
+      newValue: Meridian GitHub Packages
+      regex: true
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: //url
+      oldValue: "https://artifactory\\.moderne\\.ninja/artifactory/.*"
+      newValue: https://maven.pkg.github.com/CostlowTest/meridian-migration-practice
+      regex: true

@@ -1,0 +1,12 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.meridian.UseEcomLibs2
+displayName: Meridian - depend on the Spring Boot 3 releases (2.0.0) of the shared libraries
+description: >-
+  Run per wave, after the previous wave's libraries are released as 2.0.0. Uses ChangeTagValue so
+  it does not need 2.0.0 to be resolvable at recipe time.
+recipeList:
+  - org.openrewrite.xml.ChangeTagValue:
+      elementName: "//dependency[groupId='com.example.ecom']/version"
+      oldValue: 1.0.0
+      newValue: 2.0.0

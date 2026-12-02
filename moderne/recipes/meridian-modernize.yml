@@ -1,0 +1,47 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.meridian.Java17Baseline
+displayName: Meridian - pass 1, Spring Boot 2.7 baseline and Java 17
+description: Spring Boot 2.7 baseline (from the Moderne migration workshop), then Java 17.
+recipeList:
+  - com.meridian.SbBaseline
+  - org.openrewrite.java.migrate.UpgradeToJava17
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.meridian.PatchVulnerabilities
+displayName: Meridian - pass 2, patch vulnerable dependencies
+description: >-
+  Upgrades vulnerable dependencies (direct and transitive) within patch versions. Run on a fresh
+  LST after pass 1, so the versions it picks match the new Spring Boot and Spring Cloud.
+recipeList:
+  - org.openrewrite.java.dependencies.DependencyVulnerabilityCheck:
+      maximumUpgradeDelta: patch
+      overrideTransitive: true
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.meridian.SbBaseline
+displayName: Meridian - Spring Boot 2.7 baseline
+description: Same as the workshop's org.mboegers.SbBaseline.
+recipeList:
+  - org.openrewrite.maven.BestPractices
+  - org.openrewrite.java.migrate.UpgradeToJava8
+  - org.openrewrite.java.spring.boot2.UpgradeSpringBoot_2_7
+  - org.openrewrite.maven.ExcludeDependency:
+      groupId: org.hibernate.javax.persistence
+      artifactId: hibernate-jpa-2.0-api
+      scope: compile
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: org.springframework.cloud
+      oldArtifactId: spring-cloud-starter-zipkin
+      newArtifactId: spring-cloud-sleuth-zipkin
+  # The Spring Boot 2.7 step pins the old Spring Cloud 2020.0 module versions in order-service's
+  # parent pom. Those are managed by the spring-cloud-dependencies BOM, so remove the pins.
+  - org.openrewrite.maven.RemoveManagedDependency:
+      groupId: org.springframework.cloud
+      artifactId: spring-cloud-starter-sleuth
+  - org.openrewrite.maven.RemoveManagedDependency:
+      groupId: org.springframework.cloud
+      artifactId: spring-cloud-sleuth-zipkin
+  - org.openrewrite.maven.RemoveManagedDependency:
+      groupId: org.springframework.cloud
+      artifactId: spring-cloud-starter-openfeign
