@@ -24,11 +24,33 @@ OWNER=CostlowTest
 mkdir -p "$WORK" "$OUT" "$WS"
 t0=$(date +%s); trap 'echo "[$cmd] $(( $(date +%s) - t0 )) s"' EXIT
 
-scan() {  # $1 = output csv
-  mod build "$WS" > "$OUT/$cmd-build.log" 2>&1 || true
-  if grep -q "Failed to build" "$OUT/$cmd-build.log"; then
-    echo "LST build failed:"; grep -B3 "Failed to build" "$OUT/$cmd-build.log" | grep "▶"; exit 1
+# Each Harness Run step may start with a fresh home, so every step ensures Maven can
+# authenticate to GitHub Packages (server id github). Never overwrites an existing file.
+ensure_maven_settings() {
+  [ -n "${GITHUB_TOKEN:-}" ] || { echo "GITHUB_TOKEN is not set in this step"; exit 1; }
+  mkdir -p ~/.m2
+  if [ -e ~/.m2/settings.xml ]; then echo "using existing ~/.m2/settings.xml"; return; fi
+  printf '%s\n' '<settings><servers><server><id>github</id>' \
+    "<username>${GITHUB_ACTOR:-erikcostlow}</username>" \
+    '<password>${env.GITHUB_TOKEN}</password></server></servers></settings>' > ~/.m2/settings.xml
+  echo "wrote ~/.m2/settings.xml (server github)"
+}
+ensure_maven_settings
+
+build_or_explain() {  # $1 = log name
+  mod build "$WS" > "$OUT/$1" 2>&1 || true
+  if grep -q "Failed to build" "$OUT/$1"; then
+    echo "LST build failed:"
+    grep -B3 "Failed to build" "$OUT/$1" | grep "▶" || true
+    for f in $(grep -oE 'file://[^ ]*build\.log' "$OUT/$1" | sed 's#file://##' | sort -u); do
+      echo "--- $f"; grep -E '^\[ERROR\]' "$f" | head -8
+    done
+    exit 1
   fi
+}
+
+scan() {  # $1 = output csv
+  build_or_explain "$cmd-build.log"
   mod run "$WS" --recipe org.openrewrite.java.dependencies.DependencyVulnerabilityCheck > "$OUT/$cmd-scan.log" 2>&1
   csv=$(mod study "$WS" --last-recipe-run --data-table VulnerabilityReport 2>&1 | grep -oE '/[^ ]*VulnerabilityReport\.csv' | head -1)
   [ -n "$csv" ] || { echo "no VulnerabilityReport produced"; exit 1; }
@@ -39,12 +61,6 @@ case "$cmd" in
 setup)
   command -v mod >/dev/null || { echo "mod CLI missing in image"; exit 1; }
   [ -n "${MODERNE_TOKEN:-}" ] && mod config moderne edit --token "$MODERNE_TOKEN" https://app.moderne.io >/dev/null
-  mkdir -p ~/.m2
-  if [ -e ~/.m2/settings.xml ]; then echo "~/.m2/settings.xml exists, leaving it"; else
-  cat > ~/.m2/settings.xml <<EOF
-<settings><servers><server><id>github</id><username>${GITHUB_ACTOR:-erikcostlow}</username><password>\${env.GITHUB_TOKEN}</password></server></servers></settings>
-EOF
-  fi
   if [ -z "${SKIP_RECIPE_INSTALL:-}" ]; then
   mod config recipes jar install org.openrewrite.recipe:rewrite-migrate-java:LATEST \
     org.openrewrite.recipe:rewrite-spring:LATEST org.openrewrite.recipe:rewrite-java-dependencies:LATEST \
@@ -58,10 +74,10 @@ EOF
 before) scan "$OUT/before.csv" ;;
 modernize)
   BRANCH="${BRANCH:-modernize/java17-$(date -u +%Y%m%d%H%M%S)}"
-  mod build "$WS" > "$OUT/modernize-build1.log" 2>&1
+  build_or_explain modernize-build1.log
   mod run "$WS" --recipe com.meridian.Java17Baseline > "$OUT/modernize-run1.log" 2>&1
   "$TOOLS/scripts/apply_last_run.sh" "$WS"
-  mod build "$WS" > "$OUT/modernize-build2.log" 2>&1
+  build_or_explain modernize-build2.log
   mod run "$WS" --recipe com.meridian.PatchVulnerabilities > "$OUT/modernize-run2.log" 2>&1
   "$TOOLS/scripts/apply_last_run.sh" "$WS"
   for r in $REPOS; do
