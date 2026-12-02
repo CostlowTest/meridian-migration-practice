@@ -61,7 +61,9 @@ build_or_explain() {  # $1 = log name
 scan() {  # $1 = output csv
   build_or_explain "$cmd-build.log"
   mod run "$WS" --recipe org.openrewrite.java.dependencies.DependencyVulnerabilityCheck > "$OUT/$cmd-scan.log" 2>&1
-  csv=$(mod study "$WS" --last-recipe-run --data-table VulnerabilityReport 2>&1 | grep -oE '/[^ ]*VulnerabilityReport\.csv' | head -1)
+  mod study "$WS" --last-recipe-run --data-table VulnerabilityReport > "$OUT/$cmd-study.log" 2>&1
+  # The printed path format varies by terminal; take the newest data table file instead.
+  csv=$(ls -t "$WS"/.moderne/run/*/datatables/*VulnerabilityReport.csv 2>/dev/null | head -1)
   [ -n "$csv" ] || { echo "no VulnerabilityReport produced"; exit 1; }
   cp "$csv" "$1"; echo "scan -> $1 ($(grep -vc '^#' "$1") rows)"
 }
