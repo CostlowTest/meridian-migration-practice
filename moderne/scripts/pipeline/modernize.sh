@@ -58,9 +58,16 @@ build_or_explain() {  # $1 = log name
   fi
 }
 
+run_recipe() {  # $1 = recipe, $2 = log name; fails loudly with the log tail
+  if ! mod run "$WS" --recipe "$1" > "$OUT/$2" 2>&1; then
+    echo "mod run $1 FAILED:"; grep -E "✗|went wrong|Unable|rror" "$OUT/$2" | head -10; tail -25 "$OUT/$2"; exit 1
+  fi
+  echo "mod run $1: ok"
+}
+
 scan() {  # $1 = output csv
   build_or_explain "$cmd-build.log"
-  mod run "$WS" --recipe org.openrewrite.java.dependencies.DependencyVulnerabilityCheck > "$OUT/$cmd-scan.log" 2>&1
+  run_recipe org.openrewrite.java.dependencies.DependencyVulnerabilityCheck "$cmd-scan.log"
   mod study "$WS" --last-recipe-run --data-table VulnerabilityReport > "$OUT/$cmd-study.log" 2>&1
   # The printed path format varies by terminal; take the newest data table file instead.
   csv=$(ls -t "$WS"/.moderne/run/*/datatables/*VulnerabilityReport.csv 2>/dev/null | head -1)
@@ -86,10 +93,10 @@ before) scan "$OUT/before.csv" ;;
 modernize)
   BRANCH="${BRANCH:-modernize/java17-$(date -u +%Y%m%d%H%M%S)}"
   build_or_explain modernize-build1.log
-  mod run "$WS" --recipe com.meridian.Java17Baseline > "$OUT/modernize-run1.log" 2>&1
+  run_recipe com.meridian.Java17Baseline modernize-run1.log
   "$TOOLS/scripts/apply_last_run.sh" "$WS"
   build_or_explain modernize-build2.log
-  mod run "$WS" --recipe com.meridian.PatchVulnerabilities > "$OUT/modernize-run2.log" 2>&1
+  run_recipe com.meridian.PatchVulnerabilities modernize-run2.log
   "$TOOLS/scripts/apply_last_run.sh" "$WS"
   for r in $REPOS; do
     d="$WS/$OWNER/meridian-$r"
