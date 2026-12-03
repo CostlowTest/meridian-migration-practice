@@ -1,0 +1,28 @@
+{
+  "name": "connector_Github_2162",
+  "identifier": "connector_Github_2162",
+  "type": "Github",
+  "orgIdentifier": "default",
+  "projectIdentifier": "meridian_payments",
+  "spec": {
+    "url": "https://github.com/",
+    "authentication": {
+      "type": "Http",
+      "spec": {
+        "type": "OAuth",
+        "spec": {
+          "tokenRef": "harnessoauthaccesstoken_github_1796227913622"
+        }
+      }
+    },
+    "apiAccess": {
+      "type": "OAuth",
+      "spec": {
+        "tokenRef": "harnessoauthaccesstoken_github_1796227913622"
+      }
+    },
+    "type": "Account",
+    "executeOnDelegate": false
+  },
+  "status": "SUCCESS"
+}

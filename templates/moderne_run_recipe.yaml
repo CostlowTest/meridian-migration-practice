@@ -1,0 +1,64 @@
+template:
+  name: Moderne - Run Recipe
+  identifier: moderne_run_recipe
+  versionLabel: "1"
+  type: StepGroup
+  projectIdentifier: meridian_payments
+  orgIdentifier: default
+  tags: {}
+  spec:
+    stageType: CI
+    steps:
+      - step:
+          type: Run
+          name: mod build
+          identifier: mod_build
+          spec:
+            shell: Bash
+            image: maven:3.9-eclipse-temurin-17
+            envVariables:
+              HOME: /meridian/home
+              MODERNE_OPTS: -Duser.home=/meridian/home
+              MAVEN_OPTS: -Duser.home=/meridian/home
+              GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+            command: |
+              set -eo pipefail
+              unset MAVEN_CONFIG MAVEN_ARGS
+              export PATH="$HOME/.moderne/cli/bin:$PATH"
+              cd /meridian/ws
+              mod build . | tee /meridian/out/build.log
+              if grep -q "Failed to build" /meridian/out/build.log; then echo "LST build failed"; exit 1; fi
+      - step:
+          type: Run
+          name: mod run
+          identifier: mod_run
+          spec:
+            shell: Bash
+            image: maven:3.9-eclipse-temurin-17
+            envVariables:
+              HOME: /meridian/home
+              MODERNE_OPTS: -Duser.home=/meridian/home
+              MAVEN_OPTS: -Duser.home=/meridian/home
+              GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+              RECIPE: <+input>
+              RECIPE_OPTIONS: <+input>
+            command: |
+              set -eo pipefail
+              unset MAVEN_CONFIG MAVEN_ARGS
+              export PATH="$HOME/.moderne/cli/bin:$PATH"
+              cd /meridian/ws
+              [ "$RECIPE_OPTIONS" = "none" ] && RECIPE_OPTIONS=""
+              echo "mod run . --recipe $RECIPE $RECIPE_OPTIONS"
+              mod run . --recipe "$RECIPE" $RECIPE_OPTIONS
+      - step:
+          type: Run
+          name: apply changes
+          identifier: apply_changes
+          spec:
+            shell: Bash
+            image: maven:3.9-eclipse-temurin-17
+            command: |
+              set -eo pipefail
+              # Same as `mod git apply . --last-recipe-run`, but skips the binary maven-wrapper.jar
+              # hunk and fails if the recipe changed nothing.
+              bash /harness/moderne/scripts/apply_last_run.sh /meridian/ws

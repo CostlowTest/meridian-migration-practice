@@ -1,0 +1,59 @@
+template:
+  name: Moderne - Vulnerability Scan
+  identifier: moderne_vuln_scan
+  versionLabel: "1"
+  type: StepGroup
+  projectIdentifier: meridian_payments
+  orgIdentifier: default
+  tags: {}
+  spec:
+    stageType: CI
+    steps:
+      - step:
+          type: Run
+          name: mod build
+          identifier: mod_build
+          spec:
+            shell: Bash
+            image: maven:3.9-eclipse-temurin-17
+            envVariables:
+              HOME: /meridian/home
+              MODERNE_OPTS: -Duser.home=/meridian/home
+              MAVEN_OPTS: -Duser.home=/meridian/home
+              GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+            command: |
+              set -eo pipefail
+              unset MAVEN_CONFIG MAVEN_ARGS
+              export PATH="$HOME/.moderne/cli/bin:$PATH"
+              cd /meridian/ws
+              mod build . | tee /meridian/out/build.log
+              if grep -q "Failed to build" /meridian/out/build.log; then echo "LST build failed"; exit 1; fi
+      - step:
+          type: Run
+          name: DependencyVulnerabilityCheck
+          identifier: vuln_check
+          spec:
+            shell: Bash
+            image: maven:3.9-eclipse-temurin-17
+            envVariables:
+              HOME: /meridian/home
+              MODERNE_OPTS: -Duser.home=/meridian/home
+              MAVEN_OPTS: -Duser.home=/meridian/home
+              GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+              OUTPUT_CSV: <+input>
+            command: |
+              set -eo pipefail
+              unset MAVEN_CONFIG MAVEN_ARGS
+              export PATH="$HOME/.moderne/cli/bin:$PATH"
+              cd /meridian/ws
+              mod run . --recipe org.openrewrite.java.dependencies.DependencyVulnerabilityCheck
+              mod study . --last-recipe-run --data-table VulnerabilityReport
+              csv=$(ls -t .moderne/run/*/datatables/*VulnerabilityReport.csv | head -1)
+              cp "$csv" "$OUTPUT_CSV"
+              FINDINGS=$(grep -vc '^#' "$OUTPUT_CSV" || true)
+              CVES=$(grep -v '^#' "$OUTPUT_CSV" | tail -n +2 | cut -d, -f5 | sort -u | wc -l | tr -d ' ')
+              echo "Vulnerability report: $CVES distinct CVEs, $FINDINGS rows -> $OUTPUT_CSV"
+              export CVES FINDINGS
+            outputVariables:
+              - name: CVES
+              - name: FINDINGS

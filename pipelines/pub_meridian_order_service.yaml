@@ -1,0 +1,52 @@
+pipeline:
+  name: Publish - meridian-order-service
+  identifier: pub_meridian_order_service
+  projectIdentifier: meridian_payments
+  orgIdentifier: default
+  properties:
+    ci:
+      codebase:
+        connectorRef: connector_Github_2162
+        repoName: CostlowTest/meridian-order-service
+        build:
+          type: branch
+          spec:
+            branch: main
+  stages:
+    - stage:
+        name: Publish
+        identifier: Publish
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Publish order-api to GitHub Packages
+                  identifier: publish_order_api
+                  spec:
+                    shell: Sh
+                    image: maven:3.8.6-jdk-8
+                    command: |
+                      mkdir -p ~/.m2
+                      cat > ~/.m2/settings.xml << 'SETTINGS_EOF'
+                      <settings>
+                        <servers>
+                          <server>
+                            <id>github</id>
+                            <username>erikcostlow</username>
+                            <password><+secrets.getValue("github_packages_pat")></password>
+                          </server>
+                        </servers>
+                      </settings>
+                      SETTINGS_EOF
+                      mvn --batch-mode versions:set -DnewVersion=1.0.0
+                      mvn --batch-mode deploy -DskipTests --no-transfer-progress -pl order-api \
+                        -DaltDeploymentRepository=github::default::https://maven.pkg.github.com/CostlowTest/meridian-migration-practice

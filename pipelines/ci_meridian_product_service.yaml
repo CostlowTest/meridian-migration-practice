@@ -1,0 +1,50 @@
+pipeline:
+  name: CI - meridian-product-service
+  identifier: ci_meridian_product_service
+  projectIdentifier: meridian_payments
+  orgIdentifier: default
+  properties:
+    ci:
+      codebase:
+        connectorRef: connector_Github_2162
+        repoName: CostlowTest/meridian-product-service
+        build:
+          type: branch
+          spec:
+            branch: main
+  stages:
+    - stage:
+        name: Build
+        identifier: Build
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Maven Verify JDK 8
+                  identifier: maven_verify_jdk8
+                  spec:
+                    shell: Sh
+                    image: maven:3.8.6-jdk-8
+                    command: |
+                      mkdir -p ~/.m2
+                      cat > ~/.m2/settings.xml << 'SETTINGS_EOF'
+                      <settings>
+                        <servers>
+                          <server>
+                            <id>github</id>
+                            <username>erikcostlow</username>
+                            <password><+secrets.getValue("github_packages_pat")></password>
+                          </server>
+                        </servers>
+                      </settings>
+                      SETTINGS_EOF
+                      mvn --batch-mode verify --no-transfer-progress

@@ -1,0 +1,260 @@
+pipeline:
+  name: Modernize
+  identifier: modernize
+  projectIdentifier: meridian_payments
+  orgIdentifier: default
+  description: >-
+    Modernize Meridian with Moderne: scan, run recipes (same template each time, only the recipe
+    changes), scan again, report, push modernize/* branches.
+  properties:
+    ci:
+      codebase:
+        connectorRef: connector_Github_2162
+        repoName: CostlowTest/meridian-migration-practice
+        build:
+          type: branch
+          spec:
+            branch: main
+  variables:
+    - name: REPOS
+      type: String
+      description: Space-separated repo suffixes
+      value: <+input>.default(common kyc-service)
+    - name: BRANCH
+      type: String
+      description: Branch to push. "auto" = modernize/boot3-run-<run number>. A keeper run can use keep/boot3-<yyyymmdd>. Never overwrites an existing branch.
+      value: <+input>.default(auto)
+  stages:
+    - stage:
+        name: Modernize
+        identifier: modernize
+        type: CI
+        spec:
+          cloneCodebase: true
+          sharedPaths:
+            - /meridian
+          caching:
+            enabled: true
+            key: meridian-modernize-m2-moderne-v1
+            paths:
+              - /meridian/home/.m2
+              - /meridian/home/.moderne
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Install Moderne CLI and check out repos
+                  identifier: checkout
+                  spec:
+                    shell: Bash
+                    image: maven:3.9-eclipse-temurin-17
+                    envVariables:
+                      HOME: /meridian/home
+                      MODERNE_OPTS: -Duser.home=/meridian/home
+                      REPOS: <+pipeline.variables.REPOS>
+                      GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+                      MODERNE_TOKEN: <+secrets.getValue("moderne_token")>
+                    command: |
+                      set -eo pipefail
+                      mkdir -p /meridian/home/.m2 /meridian/ws /meridian/out
+                      du -sh /meridian/home/.m2 /meridian/home/.moderne 2>/dev/null || true
+                      rm -rf /meridian/home/.m2/repository/com/example/ecom/*/2.0.0
+                      curl -sSL https://app.moderne.io/cli | bash
+                      export PATH="$HOME/.moderne/cli/bin:$PATH"
+                      mod config moderne edit https://app.moderne.io
+                      printf '%s' "$MODERNE_TOKEN" | mod config moderne login --with-token
+                      printf '%s\n' '<settings><servers><server><id>github</id><username>erikcostlow</username>' \
+                        '<password>${env.GITHUB_TOKEN}</password></server></servers></settings>' > $HOME/.m2/settings.xml
+                      mod config recipes jar install org.openrewrite.recipe:rewrite-migrate-java:LATEST \
+                        org.openrewrite.recipe:rewrite-spring:LATEST org.openrewrite.recipe:rewrite-java-dependencies:LATEST \
+                        org.openrewrite.recipe:rewrite-java-security:LATEST org.openrewrite.recipe:rewrite-testing-frameworks:LATEST \
+                        org.openrewrite:rewrite-maven:LATEST org.openrewrite:rewrite-xml:LATEST org.openrewrite:rewrite-java:LATEST
+                      mod config recipes yaml install /harness/moderne/recipes/meridian-modernize.yml
+                      unset MAVEN_CONFIG MAVEN_ARGS
+                      git clone -q https://github.com/modernetraining/rewrite-querydsl /meridian/rewrite-querydsl
+                      (cd /meridian/rewrite-querydsl && mvn -q -B -Duser.home=/meridian/home install -DskipTests)
+                      mod config recipes jar install org.openrewrite.recipe:rewrite-querydsl:0.1.0-SNAPSHOT
+                      mod config recipes yaml install /harness/moderne/recipes/meridian-spring-boot-3.yml
+                      mod config recipes yaml install /harness/moderne/recipes/meridian-use-ecom-libs-2.yml
+                      { echo "cloneUrl,branch"; for r in $REPOS; do echo "https://github.com/CostlowTest/meridian-$r.git,main"; done; } > /meridian/repos.csv
+                      cat /meridian/repos.csv
+                      mod git sync csv /meridian/ws /meridian/repos.csv --with-sources
+                      ls /meridian/ws/CostlowTest
+              - stepGroup:
+                  name: Before scan
+                  identifier: before_scan
+                  template:
+                    templateRef: moderne_vuln_scan
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: vuln_check
+                            type: Run
+                            spec:
+                              envVariables:
+                                OUTPUT_CSV: /meridian/out/before.csv
+              - stepGroup:
+                  name: Spring Boot 2.7 baseline and Meridian fixes
+                  identifier: boot27_baseline
+                  template:
+                    templateRef: moderne_run_recipe
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: mod_run
+                            type: Run
+                            spec:
+                              envVariables:
+                                RECIPE: com.meridian.SbBaseline
+                                RECIPE_OPTIONS: none
+              - stepGroup:
+                  name: Upgrade to Java 17
+                  identifier: java17
+                  template:
+                    templateRef: moderne_run_recipe
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: mod_run
+                            type: Run
+                            spec:
+                              envVariables:
+                                RECIPE: org.openrewrite.java.migrate.UpgradeToJava17
+                                RECIPE_OPTIONS: none
+              - stepGroup:
+                  name: Upgrade to Spring Boot 3.5 and Meridian fixes
+                  identifier: boot35
+                  template:
+                    templateRef: moderne_run_recipe
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: mod_run
+                            type: Run
+                            spec:
+                              envVariables:
+                                RECIPE: com.meridian.SpringBoot3
+                                RECIPE_OPTIONS: none
+              - stepGroup:
+                  name: Use shared libraries 2.0.0
+                  identifier: ecom_libs_2
+                  template:
+                    templateRef: moderne_run_recipe
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: mod_run
+                            type: Run
+                            spec:
+                              envVariables:
+                                RECIPE: com.meridian.UseEcomLibs2
+                                RECIPE_OPTIONS: none
+              - step:
+                  type: Run
+                  name: Build libraries in wave order
+                  identifier: build_libs
+                  spec:
+                    shell: Bash
+                    image: maven:3.9-eclipse-temurin-17
+                    envVariables:
+                      HOME: /meridian/home
+                      MAVEN_OPTS: -Duser.home=/meridian/home
+                      GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+                    command: |
+                      set -eo pipefail
+                      unset MAVEN_CONFIG MAVEN_ARGS
+                      for r in common security rest-client order-service; do
+                        d=/meridian/ws/CostlowTest/meridian-$r
+                        [ -d "$d" ] || { echo "skip $r (not in this run)"; continue; }
+                        bash /harness/moderne/scripts/local_release.sh "$d" 2.0.0 || { tail -40 "/tmp/local-release-meridian-$r.log"; exit 1; }
+                      done
+              - stepGroup:
+                  name: Patch vulnerable dependencies
+                  identifier: patch_vulns
+                  template:
+                    templateRef: moderne_run_recipe
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: mod_run
+                            type: Run
+                            spec:
+                              envVariables:
+                                RECIPE: org.openrewrite.java.dependencies.DependencyVulnerabilityCheck
+                                RECIPE_OPTIONS: -P maximumUpgradeDelta=patch -P overrideTransitive=true
+              - stepGroup:
+                  name: After scan
+                  identifier: after_scan
+                  template:
+                    templateRef: moderne_vuln_scan
+                    versionLabel: "1"
+                    templateInputs:
+                      steps:
+                        - step:
+                            identifier: vuln_check
+                            type: Run
+                            spec:
+                              envVariables:
+                                OUTPUT_CSV: /meridian/out/after.csv
+              - step:
+                  type: Run
+                  name: Before and after report
+                  identifier: report
+                  spec:
+                    shell: Bash
+                    image: maven:3.9-eclipse-temurin-17
+                    envVariables:
+                      WORK: /meridian
+                      HOME: /meridian/home
+                      GITHUB_TOKEN: <+secrets.getValue("github_packages_pat")>
+                    command: |
+                      set -eo pipefail
+                      command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq python3 >/dev/null; }
+                      ls /meridian/ws/CostlowTest | sed 's#^#CostlowTest/#' > /meridian/out/repos.txt
+                      python3 -I /harness/moderne/scripts/vuln_compare.py /meridian/out/before.csv /meridian/out/after.csv \
+                        /meridian/out/report --scanned-after /meridian/out/repos.txt \
+                        --title "Meridian Payments: Java 17 + Spring Boot 3.5 + patched dependencies"
+                      cat /meridian/out/report/outputs.env
+                      . /meridian/out/report/outputs.env
+                      if [ "$FINDINGS_AFTER" -ge "$FINDINGS_BEFORE" ]; then echo "No reduction in findings: failing."; exit 1; fi
+              - step:
+                  type: Run
+                  name: Push modernize branches
+                  identifier: push
+                  spec:
+                    shell: Bash
+                    image: maven:3.9-eclipse-temurin-17
+                    envVariables:
+                      GITHUB_TOKEN: <+secrets.getValue("github_costlow_test_pat")>
+                      RUN_ID: <+pipeline.sequenceId>
+                      BRANCH: <+pipeline.variables.BRANCH>
+                    command: |
+                      set -eo pipefail
+                      [ "$BRANCH" = "auto" ] && BRANCH="modernize/boot3-run-$RUN_ID"
+                      case "$BRANCH" in modernize/*|keep/*) ;; *) echo "BRANCH must start with modernize/ or keep/: $BRANCH"; exit 1 ;; esac
+                      for d in /meridian/ws/CostlowTest/*/; do
+                        r=$(basename "$d")
+                        git -C "$d" remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/CostlowTest/$r.git"
+                        if [ -n "$(git -C "$d" ls-remote --heads origin "refs/heads/$BRANCH")" ]; then echo "$r already has $BRANCH: refusing"; exit 1; fi
+                      done
+                      for d in /meridian/ws/CostlowTest/*/; do
+                        r=$(basename "$d")
+                        git -C "$d" checkout -q -b "$BRANCH"
+                        git -C "$d" add -A
+                        git -C "$d" -c user.name="Meridian Modernize Pipeline" -c user.email="noreply@harness.io" \
+                          commit -q -m "Modernize with Moderne recipes: Java 17, Spring Boot 3.5, patched dependencies (Harness run $RUN_ID)"
+                        git -C "$d" push -q origin "$BRANCH"
+                        echo "pushed https://github.com/CostlowTest/$r/compare/main...$BRANCH"
+                      done
