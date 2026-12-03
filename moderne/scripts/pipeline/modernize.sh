@@ -82,7 +82,9 @@ setup)
   if [ -z "${SKIP_RECIPE_INSTALL:-}" ]; then
   mod config recipes jar install org.openrewrite.recipe:rewrite-migrate-java:LATEST \
     org.openrewrite.recipe:rewrite-spring:LATEST org.openrewrite.recipe:rewrite-java-dependencies:LATEST \
-    org.openrewrite.recipe:rewrite-java-security:LATEST > "$OUT/setup-recipes.log" 2>&1
+    org.openrewrite.recipe:rewrite-java-security:LATEST org.openrewrite.recipe:rewrite-testing-frameworks:LATEST \
+    org.openrewrite:rewrite-maven:LATEST org.openrewrite:rewrite-xml:LATEST org.openrewrite:rewrite-java:LATEST \
+    > "$OUT/setup-recipes.log" 2>&1 || { echo "recipe jar install failed"; tail -20 "$OUT/setup-recipes.log"; exit 1; }
   fi
   mod config recipes yaml install "$TOOLS/recipes/meridian-modernize.yml" >> "$OUT/setup-recipes.log" 2>&1
   { echo "cloneUrl,branch"; for r in $REPOS; do echo "https://github.com/$OWNER/meridian-$r.git,main"; done; } > "$WORK/repos.csv"
